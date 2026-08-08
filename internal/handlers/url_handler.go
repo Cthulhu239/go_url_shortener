@@ -1,9 +1,14 @@
 package handlers
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
 
-func generateURL(c *gin.Context) {
-    c.JSON(200, gin.H{
-        "message": "hello",
-    })
+	"github.com/gin-gonic/gin"
+)
+
+func GenerateURL(c *gin.Context) {
+	shortURL := 1
+	c.JSON(http.StatusCreated, gin.H{
+		"short_url": shortURL,
+	})
 }

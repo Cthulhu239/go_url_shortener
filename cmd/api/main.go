@@ -1,12 +1,24 @@
 package main
 
 import (
+	"fmt"
+	"log"
+
+	"github.com/Cthulhu239/go_url_shortener/internal/database"
+	"github.com/Cthulhu239/go_url_shortener/internal/handlers"
 	"github.com/gin-gonic/gin"
-    "github.com/Cthulhu239/go_url_shortener/internal/handlers"
+	"github.com/joho/godotenv"
 )
 
 func main() {
 	// Create a default Gin router
+    godotenv.Load()
+    db,err := database.NewPostgres()
+    if err != nil{
+        log.Fatal(err)
+    }
+    fmt.Println("Connected!")
+    defer db.Close()
 	r := gin.Default()
 
 	// Define a route
@@ -15,7 +27,7 @@ func main() {
 			"message": "pong",
 		})
 	})
-	r.POST("/generate/:url", handlers.generateURL)
+	r.GET("/generate/:url", handlers.GenerateURL)
 
 	// Run the server on port 8080
 	r.Run(":8080")
