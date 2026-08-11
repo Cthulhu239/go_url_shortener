@@ -6,6 +6,7 @@ import (
 
 	"github.com/Cthulhu239/go_url_shortener/internal/database"
 	"github.com/Cthulhu239/go_url_shortener/internal/handlers"
+	"github.com/Cthulhu239/go_url_shortener/internal/repository"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
@@ -17,6 +18,7 @@ func main() {
     if err != nil{
         log.Fatal(err)
     }
+	repo := repository.NewURLRepository()
     fmt.Println("Connected!")
     defer db.Close()
 	r := gin.Default()
