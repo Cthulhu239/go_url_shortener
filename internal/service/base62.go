@@ -2,7 +2,7 @@ package service
 
 const Base62string string = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-func base62_encode(index int) string{
+func Base62_encode(index int) string{
 	if index == 0{
 		return "0"
 	}
