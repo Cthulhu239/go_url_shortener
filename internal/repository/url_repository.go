@@ -2,9 +2,6 @@ package repository
 
 import (
 	"context"
-
-	"github.com/Cthulhu239/go_url_shortener/internal/models"
-	"github.com/Cthulhu239/go_url_shortener/internal/service"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -42,8 +39,7 @@ func (r *URLRepository) InsertURL(originalURL string) (int, error) {
 }
 
 
-func (r *URLRepository) CreateShortURL(id int) error {
-	short_url := service.Base62_encode(id)
+func (r *URLRepository) CreateShortURL(id int,short_url string) error {
 
 	_,err := r.db.Exec(context.Background(),
     `UPDATE urls
@@ -57,17 +53,27 @@ func (r *URLRepository) CreateShortURL(id int) error {
 	return nil
 }
 
-func (r *URLRepository) FetchShortUrl(long_url string) (string,error){
-    query := `SELECT shortened_url FROM urls
-	          WHERE original_url = ($1)`
-    var url models.URL
+func (r *URLRepository) GetShortURLByLongURL(long_url string) (string,error){
+    query := `SELECT shortened_url FROM urls WHERE original_url = ($1)`
+    var url string
 	
 	err := r.db.QueryRow(context.Background(),query,long_url).Scan(
-		&url.ShortenedURL,
+		&url,
 	)
 
 	if err != nil{
 		return "",err
 	}
-    return url.ShortenedURL,nil
+    return url,nil
+}
+
+func (r *URLRepository) GetLongURLByShortURL (short_url string) (string,error){
+	query := `SELECT original_url FROM urls WHERE shortened_url = ($1)`
+    var url string
+	err := r.db.QueryRow(context.Background(),query,short_url).Scan(&url,)
+
+	if err != nil{
+		return "",err
+	}
+	return url,nil
 }
