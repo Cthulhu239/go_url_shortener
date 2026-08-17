@@ -1,6 +1,6 @@
 package service
 
-const Base62string string = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const Base62string string = "aZ0bY1cX2dW3eV4fU5gT6hS7iR8jQ9kPmAoBnCmDlEkFjGiHhIgJfKeLd"
 
 func Base62_encode(index int) string{
 	if index == 0{

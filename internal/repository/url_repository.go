@@ -39,18 +39,18 @@ func (r *URLRepository) InsertURL(originalURL string) (int, error) {
 }
 
 
-func (r *URLRepository) CreateShortURL(id int,short_url string) error {
-
-	_,err := r.db.Exec(context.Background(),
-    `UPDATE urls
+func (r *URLRepository) CreateShortURL(id int,short_url string) (string,error) {
+    var short string
+	query := `UPDATE urls
 	 SET shortened_url = ($1)
-	 WHERE id = ($2)`,short_url,id,
-    )
-
+	 WHERE id = ($2)`
+     err := r.db.QueryRow(context.Background(),query,short_url,id).Scan(
+		&short,
+	)
 	if err != nil{
-		return err
+		return "",err
 	}
-	return nil
+	return short,nil
 }
 
 func (r *URLRepository) GetShortURLByLongURL(long_url string) (string,error){
