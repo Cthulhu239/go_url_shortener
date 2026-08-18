@@ -22,13 +22,13 @@ type ShortenRequest struct {
 	LongURL string `json:"long_url"`
 }
 
-type RedirectRequest struct{
-	ShortURL string  `json:"short_url"`
+type RedirectRequest struct {
+	ShortURL string `json:"short_url"`
 }
 
 func ShortenUrl(r *URLService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var long_url ShortenRequest 
+		var long_url ShortenRequest
 		err := c.ShouldBindJSON(&long_url)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -36,10 +36,10 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 			})
 			return
 		}
-		id,err := r.repo.InsertURL(long_url.LongURL)
+		id, err := r.repo.InsertURL(long_url.LongURL)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "internal server error",
+				"error": "internal server error while inserting long url",
 			})
 			return
 		}
@@ -47,7 +47,7 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 		url, err := r.repo.CreateShortURL(id, short_url)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "internal server error",
+				"error": "internal server error while creating short url",
 			})
 			return
 		}
@@ -58,26 +58,24 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 	}
 }
 
-func RedirectURL(r *URLService) gin.HandlerFunc{
-	return func(c *gin.Context){
-		var url RedirectRequest
-		err := c.ShouldBindJSON(&url)
-		if err != nil{
-			c.JSON(http.StatusBadRequest,gin.H{
-				"error":"invalid request",
+func RedirectURL(r *URLService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		url := c.Param("short_url")
+		if url == "" {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": "empty field",
 			})
 			return
 		}
 
-		long_url,err := r.repo.GetLongURLByShortURL(url.ShortURL)
-		if err != nil{
-			c.JSON(http.StatusNotFound,gin.H{
-				"error":"invalid short url",
+		long_url, err := r.repo.GetLongURLByShortURL(url)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "invalid short url",
 			})
 			return
 		}
- 
-		c.Redirect(http.StatusFound,long_url)
 
+		c.Redirect(http.StatusFound, long_url)
 	}
 }

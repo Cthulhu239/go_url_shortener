@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -11,7 +12,7 @@ type URLRepository struct {
 	db *pgxpool.Pool
 }
 
-//constructor
+// constructor
 func NewURLRepository(db *pgxpool.Pool) *URLRepository {
 	return &URLRepository{
 		db: db,
@@ -35,45 +36,44 @@ func (r *URLRepository) InsertURL(originalURL string) (int, error) {
 	}
 
 	return id, nil
-
 }
 
-
-func (r *URLRepository) CreateShortURL(id int,short_url string) (string,error) {
-    var short string
+func (r *URLRepository) CreateShortURL(id int, short_url string) (string, error) {
+	var short string
 	query := `UPDATE urls
 	 SET shortened_url = ($1)
-	 WHERE id = ($2)`
-     err := r.db.QueryRow(context.Background(),query,short_url,id).Scan(
+	 WHERE id = ($2)
+	 RETURNING shortened_url`
+	err := r.db.QueryRow(context.Background(), query, short_url, id).Scan(
 		&short,
 	)
-	if err != nil{
-		return "",err
+	if err != nil {
+		return "", err
 	}
-	return short,nil
+	return short, nil
 }
 
-func (r *URLRepository) GetShortURLByLongURL(long_url string) (string,error){
-    query := `SELECT shortened_url FROM urls WHERE original_url = ($1)`
-    var url string
-	
-	err := r.db.QueryRow(context.Background(),query,long_url).Scan(
+func (r *URLRepository) GetShortURLByLongURL(long_url string) (string, error) {
+	query := `SELECT shortened_url FROM urls WHERE original_url = ($1)`
+	var url string
+
+	err := r.db.QueryRow(context.Background(), query, long_url).Scan(
 		&url,
 	)
 
-	if err != nil{
-		return "",err
+	if err != nil {
+		return "", err
 	}
-    return url,nil
+	return url, nil
 }
 
-func (r *URLRepository) GetLongURLByShortURL (short_url string) (string,error){
+func (r *URLRepository) GetLongURLByShortURL(short_url string) (string, error) {
 	query := `SELECT original_url FROM urls WHERE shortened_url = ($1)`
-    var url string
-	err := r.db.QueryRow(context.Background(),query,short_url).Scan(&url,)
+	var url string
+	err := r.db.QueryRow(context.Background(), query, short_url).Scan(&url)
 
-	if err != nil{
-		return "",err
+	if err != nil {
+		return "", err
 	}
-	return url,nil
+	return url, nil
 }
