@@ -76,6 +76,14 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 			return
 		}
 
+		err1 := r.repo.IncreaseVisit(url)
+		if err1 != nil{
+			c.JSON(http.StatusInternalServerError,gin.H{
+                "error":"failed to increase count",
+			})
+			return
+		}
+        
 		c.Redirect(http.StatusFound, long_url)
 	}
 }

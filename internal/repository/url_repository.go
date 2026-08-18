@@ -77,3 +77,18 @@ func (r *URLRepository) GetLongURLByShortURL(short_url string) (string, error) {
 	}
 	return url, nil
 }
+
+
+func (r *URLRepository) IncreaseVisit(short_url string) error{
+	query := `UPDATE urls
+	          SET visited = visited + 1
+			  WHERE shortened_url = ($1)
+			  RETURNING visited`	  
+    _,err := r.db.Exec(context.Background(),query,short_url)
+	
+	if err != nil{
+		return err
+	}
+	return nil
+}
+
