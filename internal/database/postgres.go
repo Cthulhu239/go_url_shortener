@@ -28,9 +28,23 @@ func NewPostgres() (*pgxpool.Pool, error) {
         dbname,
     )
 
+	config,err := pgxpool.ParseConfig(connString)
+    if err != nil{
+		return nil,err
+	}
+	config.MaxConns = 50
+	config.MinConns = 10
+
     pool,err := pgxpool.New(context.Background(),connString)
     if err != nil{
         return nil,err
     }
+	stats := pool.Stat()
+
+    fmt.Println(
+    "total:", stats.TotalConns(),
+    "acquired:", stats.AcquiredConns(),
+    "idle:", stats.IdleConns(),
+    )
     return pool,nil
 }

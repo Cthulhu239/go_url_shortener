@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Cthulhu239/go_url_shortener/internal/repository"
@@ -70,6 +71,8 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 
 		long_url, err := r.repo.GetLongURLByShortURL(url)
 		if err != nil {
+			fmt.Println("DB ERROR:", err)
+
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": "invalid short url",
 			})
@@ -77,13 +80,13 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 		}
 
 		err1 := r.repo.IncreaseVisit(url)
-		if err1 != nil{
-			c.JSON(http.StatusInternalServerError,gin.H{
-                "error":"failed to increase count",
+		if err1 != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "failed to increase count",
 			})
 			return
 		}
-        
+
 		c.Redirect(http.StatusFound, long_url)
 	}
 }
