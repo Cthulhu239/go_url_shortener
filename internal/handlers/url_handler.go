@@ -90,3 +90,11 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 		c.Redirect(http.StatusFound, long_url)
 	}
 }
+
+func TestHandler() gin.HandlerFunc{
+	return func(c *gin.Context){
+		c.JSON(http.StatusOK,gin.H{
+			"in":"test",
+		})
+	}
+}
