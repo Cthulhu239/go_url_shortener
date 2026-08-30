@@ -4,18 +4,24 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Cthulhu239/go_url_shortener/internal/cache"
 	"github.com/Cthulhu239/go_url_shortener/internal/repository"
 	"github.com/Cthulhu239/go_url_shortener/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
 type URLService struct {
-	repo *repository.URLRepository
+	repo  *repository.URLRepository
+	cache *cache.RedisCache
 }
 
-func NewURLService(repo *repository.URLRepository) *URLService {
+func NewURLService(
+	repo *repository.URLRepository,
+	redisCache *cache.RedisCache,
+) *URLService {
 	return &URLService{
-		repo: repo,
+		repo:  repo,
+		cache: redisCache,
 	}
 }
 
@@ -52,7 +58,9 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 			})
 			return
 		}
-
+		if err := r.cache.SetCache(url, long_url.LongURL); err != nil {
+           fmt.Println("CACHE SET ERROR:", err)
+        }
 		c.JSON(http.StatusCreated, gin.H{
 			"url": url,
 		})
@@ -69,32 +77,45 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 			return
 		}
 
-		long_url, err := r.repo.GetLongURLByShortURL(url)
-		if err != nil {
-			fmt.Println("DB ERROR:", err)
-
-			c.JSON(http.StatusNotFound, gin.H{
-				"error": "invalid short url",
-			})
+		longURL, err := r.cache.GetCache(url)
+		if err == nil {
+			c.Redirect(http.StatusFound, longURL)
 			return
-		}
+		}else {
 
-		err1 := r.repo.IncreaseVisit(url)
-		if err1 != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "failed to increase count",
-			})
+			long_url, err2 := r.repo.GetLongURLByShortURL(url)
+			if err2 != nil {
+				fmt.Println("DB ERROR:", err2)
+
+				c.JSON(http.StatusNotFound, gin.H{
+					"error": "invalid short url",
+				})
+				return
+			}
+
+			err1 := r.repo.IncreaseVisit(url)
+			if err1 != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"error": "failed to increase count",
+				})
+				return
+			}
+
+			if err := r.cache.SetCache(url, long_url); err != nil {
+              fmt.Println("CACHE SET ERROR:", err)
+            }
+
+			c.Redirect(http.StatusFound, long_url)
 			return
-		}
 
-		c.Redirect(http.StatusFound, long_url)
+		}
 	}
 }
 
-func TestHandler() gin.HandlerFunc{
-	return func(c *gin.Context){
-		c.JSON(http.StatusOK,gin.H{
-			"in":"test",
+func TestHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"in": "test",
 		})
 	}
 }

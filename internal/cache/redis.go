@@ -37,11 +37,6 @@ func (r *RedisCache) GetCache(shortURL string) (string, error) {
 		context.Background(),
 		shortURL,
 	).Result()
-	if err == redis.Nil {
-		return "", err
-	} else if err != nil {
-		return "-1", err
-	}
 	return value, err
 }
 
