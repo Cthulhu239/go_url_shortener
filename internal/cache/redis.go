@@ -2,6 +2,8 @@ package cache
 
 import (
 	"context"
+	"log"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -22,25 +24,59 @@ func NewCache() *RedisCache {
 }
 
 func (r *RedisCache) SetCache(shortURL string, longURL string) error {
+	short_url := "url:" + shortURL
 	err := r.client.Set(
 		context.Background(),
-		shortURL,
+		short_url,
 		longURL,
-		0,
+		time.Hour,
 	).Err()
 
+    err1 := r.SetVisit(shortURL)
+	if err1 != nil{
+		log.Println(err1)
+	}
 	return err
 }
 
 func (r *RedisCache) GetCache(shortURL string) (string, error) {
+	short_url := "url:" + shortURL
 	value, err := r.client.Get(
 		context.Background(),
-		shortURL,
+		short_url,
 	).Result()
+
+	err1 := r.UpdateVisit(shortURL)
+
+	if err1 != nil {
+		log.Println(err1)
+	}
+
 	return value, err
 }
 
+func (r *RedisCache) UpdateVisit(shortURL string) error {
+	short_url := "clicks:" + shortURL
+	_, err := r.client.Incr(
+		context.Background(),
+		short_url,
+	).Result()
+
+	return err
+}
+
+func (r *RedisCache) SetVisit(shortURL string) error{
+    clicks := "clicks:" + shortURL
+	err1 := r.client.Set(
+		context.Background(),
+		clicks,
+		0,
+		time.Hour,
+	).Err()
+
+	return err1
+}
 
 func (r *RedisCache) Info() (string, error) {
-    return r.client.Info(context.Background(), "server").Result()
+	return r.client.Info(context.Background(), "server").Result()
 }

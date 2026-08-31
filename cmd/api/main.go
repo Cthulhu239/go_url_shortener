@@ -20,15 +20,13 @@ func main() {
 		log.Fatal(err)
 	}
 	redisCache := cache.NewCache()
-
-	err1 := redisCache.SetCache("go-test", "hello-from-go")
-	fmt.Println("SET:", err1)
-	value, err := redisCache.GetCache("go-test")
-	fmt.Println("GET:", value, err)
 	repo := repository.NewURLRepository(db)
-	service := handlers.NewURLService(repo)
+
+	service := handlers.NewURLService(repo,redisCache)
 	fmt.Println("Connected!")
+
 	defer db.Close()
+	
 	r := gin.Default()
 	r.POST("api/shorten", handlers.ShortenUrl(service))
 	r.GET("api/:short_url", handlers.RedirectURL(service))

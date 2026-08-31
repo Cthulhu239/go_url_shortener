@@ -45,6 +45,7 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 		}
 		id, err := r.repo.InsertURL(long_url.LongURL)
 		if err != nil {
+			fmt.Println("ERROR: ",err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": "internal server error while inserting long url",
 			})
