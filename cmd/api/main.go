@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 
@@ -24,6 +25,8 @@ func main() {
 
 	service := handlers.NewURLService(repo,redisCache)
 	fmt.Println("Connected!")
+
+	go service.StartClickSyncWorker(context.Background())
 
 	defer db.Close()
 	

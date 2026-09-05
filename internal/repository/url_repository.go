@@ -92,3 +92,16 @@ func (r *URLRepository) IncreaseVisit(short_url string) error{
 	return nil
 }
 
+func (r *URLRepository) IncreaseVisitBy(short_url string,count int64) error{
+	query := `UPDATE urls
+	          SET visited = visited + ($1)
+			  WHERE shortened_url = ($2)
+			  RETURNING visited`	  
+    _,err := r.db.Exec(context.Background(),query,count,short_url)
+	
+	if err != nil{
+		return err
+	}
+	return nil
+}
+

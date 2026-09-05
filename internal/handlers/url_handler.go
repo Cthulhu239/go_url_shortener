@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"net/http"
-
+	"strings"
+	"time"
 	"github.com/Cthulhu239/go_url_shortener/internal/cache"
 	"github.com/Cthulhu239/go_url_shortener/internal/repository"
 	"github.com/Cthulhu239/go_url_shortener/internal/service"
@@ -45,7 +48,7 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 		}
 		id, err := r.repo.InsertURL(long_url.LongURL)
 		if err != nil {
-			fmt.Println("ERROR: ",err)
+			fmt.Println("ERROR: ", err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": "internal server error while inserting long url",
 			})
@@ -60,8 +63,8 @@ func ShortenUrl(r *URLService) gin.HandlerFunc {
 			return
 		}
 		if err := r.cache.SetCache(url, long_url.LongURL); err != nil {
-           fmt.Println("CACHE SET ERROR:", err)
-        }
+			fmt.Println("CACHE SET ERROR:", err)
+		}
 		c.JSON(http.StatusCreated, gin.H{
 			"url": url,
 		})
@@ -79,10 +82,12 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 		}
 
 		longURL, err := r.cache.GetCache(url)
+
+
 		if err == nil {
 			c.Redirect(http.StatusFound, longURL)
 			return
-		}else {
+		} else {
 
 			long_url, err2 := r.repo.GetLongURLByShortURL(url)
 			if err2 != nil {
@@ -103,8 +108,8 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 			}
 
 			if err := r.cache.SetCache(url, long_url); err != nil {
-              fmt.Println("CACHE SET ERROR:", err)
-            }
+				fmt.Println("CACHE SET ERROR:", err)
+			}
 
 			c.Redirect(http.StatusFound, long_url)
 			return
@@ -119,4 +124,73 @@ func TestHandler() gin.HandlerFunc {
 			"in": "test",
 		})
 	}
+}
+
+func (s *URLService) SyncClicks(ctx context.Context) error {
+    var cursor uint64
+
+    for {
+        keys, nextCursor, err := s.cache.ScanClickKeys(ctx, cursor)
+        if err != nil {
+            return err
+        }
+
+        fmt.Println("CLICK KEYS:", keys)
+
+        for _, key := range keys {
+            vis, err := s.cache.GetDel(ctx, key)
+            if err != nil {
+                return err
+            }
+
+            fmt.Println("GETDEL:", key, vis)
+
+            if vis == 0 {
+                continue
+            }
+
+            shortURL := strings.TrimPrefix(key, "clicks:")
+
+            err = s.repo.IncreaseVisitBy(shortURL, vis)
+            if err != nil {
+                log.Println(err)
+                return err
+            }
+
+            fmt.Println("UPDATED DB:", shortURL, vis)
+        }
+
+        cursor = nextCursor
+
+        if cursor == 0 {
+            break
+        }
+    }
+
+    return nil
+}
+
+func (s *URLService) StartClickSyncWorker(ctx context.Context) {
+    ticker := time.NewTicker(10 * time.Second)
+    defer ticker.Stop()
+
+    fmt.Println("CLICK SYNC WORKER STARTED")
+
+    for {
+        select {
+        case <-ticker.C:
+            fmt.Println("SYNC STARTED")
+
+            err := s.SyncClicks(ctx)
+            if err != nil {
+                fmt.Println("CLICK SYNC ERROR:", err)
+            } else {
+                fmt.Println("SYNC FINISHED")
+            }
+
+        case <-ctx.Done():
+            fmt.Println("CLICK SYNC WORKER STOPPED")
+            return
+        }
+    }
 }

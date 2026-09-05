@@ -32,8 +32,8 @@ func (r *RedisCache) SetCache(shortURL string, longURL string) error {
 		time.Hour,
 	).Err()
 
-    err1 := r.SetVisit(shortURL)
-	if err1 != nil{
+	err1 := r.SetVisit(shortURL)
+	if err1 != nil {
 		log.Println(err1)
 	}
 	return err
@@ -65,8 +65,8 @@ func (r *RedisCache) UpdateVisit(shortURL string) error {
 	return err
 }
 
-func (r *RedisCache) SetVisit(shortURL string) error{
-    clicks := "clicks:" + shortURL
+func (r *RedisCache) SetVisit(shortURL string) error {
+	clicks := "clicks:" + shortURL
 	err1 := r.client.Set(
 		context.Background(),
 		clicks,
@@ -79,4 +79,12 @@ func (r *RedisCache) SetVisit(shortURL string) error{
 
 func (r *RedisCache) Info() (string, error) {
 	return r.client.Info(context.Background(), "server").Result()
+}
+
+func (r *RedisCache) ScanClickKeys(ctx context.Context, cursor uint64) ([]string, uint64, error) {
+	return r.client.Scan(ctx, cursor, "clicks:*", 100).Result()
+}
+
+func (r *RedisCache) GetDel(ctx context.Context, key string) (int64, error) {
+    return r.client.GetDel(ctx, key).Int64()
 }
