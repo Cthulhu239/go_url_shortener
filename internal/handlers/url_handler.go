@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
 	"github.com/Cthulhu239/go_url_shortener/internal/cache"
+	"github.com/Cthulhu239/go_url_shortener/internal/queue"
 	"github.com/Cthulhu239/go_url_shortener/internal/repository"
 	"github.com/Cthulhu239/go_url_shortener/internal/service"
 	"github.com/gin-gonic/gin"
@@ -16,6 +18,7 @@ import (
 type URLService struct {
 	repo  *repository.URLRepository
 	cache *cache.RedisCache
+	queue *queue.Queue
 }
 
 func NewURLService(
@@ -83,7 +86,6 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 
 		longURL, err := r.cache.GetCache(url)
 
-
 		if err == nil {
 			c.Redirect(http.StatusFound, longURL)
 			return
@@ -127,70 +129,83 @@ func TestHandler() gin.HandlerFunc {
 }
 
 func (s *URLService) SyncClicks(ctx context.Context) error {
-    var cursor uint64
+	var cursor uint64
 
-    for {
-        keys, nextCursor, err := s.cache.ScanClickKeys(ctx, cursor)
-        if err != nil {
-            return err
-        }
+	for {
+		keys, nextCursor, err := s.cache.ScanClickKeys(ctx, cursor)
+		if err != nil {
+			return err
+		}
 
-        fmt.Println("CLICK KEYS:", keys)
+		fmt.Println("CLICK KEYS:", keys)
 
-        for _, key := range keys {
-            vis, err := s.cache.GetDel(ctx, key)
-            if err != nil {
-                return err
-            }
+		for _, key := range keys {
+			vis, err := s.cache.GetDel(ctx, key)
+			if err != nil {
+				return err
+			}
 
-            fmt.Println("GETDEL:", key, vis)
+			fmt.Println("GETDEL:", key, vis)
 
-            if vis == 0 {
-                continue
-            }
+			if vis == 0 {
+				continue
+			}
 
-            shortURL := strings.TrimPrefix(key, "clicks:")
+			shortURL := strings.TrimPrefix(key, "clicks:")
 
-            err = s.repo.IncreaseVisitBy(shortURL, vis)
-            if err != nil {
-                log.Println(err)
-                return err
-            }
+			err = s.repo.IncreaseVisitBy(shortURL, vis)
+			if err != nil {
+				log.Println(err)
+				return err
+			}
 
-            fmt.Println("UPDATED DB:", shortURL, vis)
-        }
+			fmt.Println("UPDATED DB:", shortURL, vis)
+		}
 
-        cursor = nextCursor
+		cursor = nextCursor
 
-        if cursor == 0 {
-            break
-        }
-    }
+		if cursor == 0 {
+			break
+		}
+	}
 
-    return nil
+	return nil
 }
 
 func (s *URLService) StartClickSyncWorker(ctx context.Context) {
-    ticker := time.NewTicker(10 * time.Second)
-    defer ticker.Stop()
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
 
-    fmt.Println("CLICK SYNC WORKER STARTED")
+	fmt.Println("CLICK SYNC WORKER STARTED")
 
-    for {
-        select {
-        case <-ticker.C:
-            fmt.Println("SYNC STARTED")
+	for {
+		select {
+		case <-ticker.C:
+			fmt.Println("SYNC STARTED")
 
-            err := s.SyncClicks(ctx)
-            if err != nil {
-                fmt.Println("CLICK SYNC ERROR:", err)
-            } else {
-                fmt.Println("SYNC FINISHED")
-            }
+			err := s.SyncClicks(ctx)
+			if err != nil {
+				fmt.Println("CLICK SYNC ERROR:", err)
+			} else {
+				fmt.Println("SYNC FINISHED")
+			}
 
-        case <-ctx.Done():
-            fmt.Println("CLICK SYNC WORKER STOPPED")
-            return
-        }
-    }
+		case <-ctx.Done():
+			fmt.Println("CLICK SYNC WORKER STOPPED")
+			return
+		}
+	}
+}
+
+func (s *URLService) StartClickWorker(ctx context.Context) {
+	for {
+		select {
+		case event := <-s.queue.Events():
+			fmt.Println("processing:", event.ShortURL)
+
+		case <-ctx.Done():
+			fmt.Println("worker shutting down")
+			return
+		}
+	}
 }
