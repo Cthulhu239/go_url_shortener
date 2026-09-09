@@ -47,9 +47,14 @@ func (r *RedisCache) GetCache(shortURL string) (string, error) {
 	).Result()
 
 	err1 := r.UpdateVisit(shortURL)
+	err2 := r.PublishClick(shortURL)
 
 	if err1 != nil {
-		log.Println(err1)
+		log.Println("FAILED TO INCREMENT CLICKS",err1)
+	}
+
+	if err2 != nil{
+		log.Println("FAILED TO PUBLISH CLICK",err2)
 	}
 
 	return value, err
@@ -87,4 +92,16 @@ func (r *RedisCache) ScanClickKeys(ctx context.Context, cursor uint64) ([]string
 
 func (r *RedisCache) GetDel(ctx context.Context, key string) (int64, error) {
     return r.client.GetDel(ctx, key).Int64()
+}
+
+func (r *RedisCache) PublishClick(shortURL string) error{
+	return r.client.XAdd(
+		context.Background(),
+		&redis.XAddArgs{
+			Stream: "click-events",
+			Values: map[string]interface{}{
+				"short_url":shortURL,
+			},
+		},
+	).Err()
 }

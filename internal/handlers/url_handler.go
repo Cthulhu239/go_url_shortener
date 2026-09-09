@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/Cthulhu239/go_url_shortener/internal/cache"
 	"github.com/Cthulhu239/go_url_shortener/internal/queue"
@@ -24,10 +23,12 @@ type URLService struct {
 func NewURLService(
 	repo *repository.URLRepository,
 	redisCache *cache.RedisCache,
+	queue *queue.Queue,
 ) *URLService {
 	return &URLService{
 		repo:  repo,
 		cache: redisCache,
+		queue: queue,
 	}
 }
 
@@ -83,6 +84,9 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 			})
 			return
 		}
+		r.queue.Publish(queue.ClickEvent{
+				ShortURL: url,
+			})
 
 		longURL, err := r.cache.GetCache(url)
 
@@ -172,39 +176,21 @@ func (s *URLService) SyncClicks(ctx context.Context) error {
 	return nil
 }
 
-func (s *URLService) StartClickSyncWorker(ctx context.Context) {
-	ticker := time.NewTicker(10 * time.Second)
-	defer ticker.Stop()
-
-	fmt.Println("CLICK SYNC WORKER STARTED")
-
-	for {
-		select {
-		case <-ticker.C:
-			fmt.Println("SYNC STARTED")
-
-			err := s.SyncClicks(ctx)
-			if err != nil {
-				fmt.Println("CLICK SYNC ERROR:", err)
-			} else {
-				fmt.Println("SYNC FINISHED")
-			}
-
-		case <-ctx.Done():
-			fmt.Println("CLICK SYNC WORKER STOPPED")
-			return
-		}
-	}
-}
-
 func (s *URLService) StartClickWorker(ctx context.Context) {
 	for {
 		select {
 		case event := <-s.queue.Events():
-			fmt.Println("processing:", event.ShortURL)
+
+			err := s.repo.IncreaseVisit(event.ShortURL)
+			if err != nil {
+				log.Println("CLICK PROCESSING ERROR:", err)
+				continue
+			}
+
+			log.Println("PROCESSED CLICK:", event.ShortURL)
 
 		case <-ctx.Done():
-			fmt.Println("worker shutting down")
+			log.Println("CLICK WORKER STOPPED")
 			return
 		}
 	}

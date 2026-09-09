@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
 
 	"github.com/Cthulhu239/go_url_shortener/internal/cache"
 	"github.com/Cthulhu239/go_url_shortener/internal/database"
@@ -25,35 +24,17 @@ func main() {
 	redisCache := cache.NewCache()
 	repo := repository.NewURLRepository(db)
 
-	service := handlers.NewURLService(repo, redisCache)
+	q := queue.NewQueue(100)
+
+	service := handlers.NewURLService(repo, redisCache, q)
 	fmt.Println("Connected!")
 
-	q := queue.NewQueue(100)
-    ctx,cancel := context.WithCancel(context.Background())
-	go func() {
-    q.Publish(queue.ClickEvent{ShortURL: "abc"})
-    q.Publish(queue.ClickEvent{ShortURL: "xyz"})
-    q.Publish(queue.ClickEvent{ShortURL: "def"}) 
-    }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
-	go func() {
-		q.Publish(queue.ClickEvent{
-			ShortURL: "abc",
-		})
-		fmt.Println("published abc")
-	}()
+	go service.StartClickWorker(ctx)
 
-    time.Sleep(1 * time.Second)
-
-	go func() {
-		for {
-			select {
-			case event := <-
-			}
-		}
-	}()
-
-	go service.StartClickSyncWorker(context.Background())
+	//go service.StartClickSyncWorker(context.Background())
 
 	defer db.Close()
 

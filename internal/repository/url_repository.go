@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"log"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -32,6 +33,7 @@ func (r *URLRepository) InsertURL(originalURL string) (int, error) {
 	).Scan(&id)
 
 	if err != nil {
+		log.Println("INSERTION ERROR",err)
 		return -1, err
 	}
 
