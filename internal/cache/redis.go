@@ -2,7 +2,10 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"log"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -46,28 +49,28 @@ func (r *RedisCache) GetCache(shortURL string) (string, error) {
 		short_url,
 	).Result()
 
-	err1 := r.UpdateVisit(shortURL)
-	err2 := r.PublishClick(shortURL)
+	count,err1 := r.UpdateVisit(shortURL)
 
 	if err1 != nil {
-		log.Println("FAILED TO INCREMENT CLICKS",err1)
-	}
-
-	if err2 != nil{
-		log.Println("FAILED TO PUBLISH CLICK",err2)
+		log.Println("FAILED TO INCREMENT CLICKS", err1)
+	}else if count == 1{
+		err := r.PublishClick(shortURL)
+		if err != nil{
+			log.Println("FAILED TO PUBLISH CLICK EVENT",err)
+		}
 	}
 
 	return value, err
 }
 
-func (r *RedisCache) UpdateVisit(shortURL string) error {
+func (r *RedisCache) UpdateVisit(shortURL string) (int64, error) {
 	short_url := "clicks:" + shortURL
-	_, err := r.client.Incr(
+	count, err := r.client.Incr(
 		context.Background(),
 		short_url,
 	).Result()
 
-	return err
+	return count, err
 }
 
 func (r *RedisCache) SetVisit(shortURL string) error {
@@ -90,18 +93,83 @@ func (r *RedisCache) ScanClickKeys(ctx context.Context, cursor uint64) ([]string
 	return r.client.Scan(ctx, cursor, "clicks:*", 100).Result()
 }
 
-func (r *RedisCache) GetDel(ctx context.Context, key string) (int64, error) {
-    return r.client.GetDel(ctx, key).Int64()
+func (r *RedisCache) GetDel(ctx context.Context, shortURL string) (int64, error) {
+	value,err := r.client.GetDel(
+		ctx,
+		"clicks:" + shortURL,
+	).Result()
+
+	if err == redis.Nil{
+		return 0,nil
+	}
+
+	count,err := strconv.ParseInt(value,10,64)
+	if err != nil{
+		return 0,err
+	}
+
+	return count,nil
 }
 
-func (r *RedisCache) PublishClick(shortURL string) error{
+func (r *RedisCache) PublishClick(shortURL string) error {
 	return r.client.XAdd(
 		context.Background(),
 		&redis.XAddArgs{
 			Stream: "click-events",
 			Values: map[string]interface{}{
-				"short_url":shortURL,
+				"short_url": shortURL,
 			},
 		},
+	).Err()
+}
+
+func (r *RedisCache) CreateConsumerGroup() error {
+	err := r.client.XGroupCreateMkStream(
+		context.Background(),
+		"click-events",
+		"click-workers",
+		"0",
+	).Err()
+
+	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
+		return err
+	}
+
+	return nil
+}
+
+func (r *RedisCache) ConsumeClicks(ctx context.Context, consumerName string) ([]redis.XMessage, error) {
+	result, err := r.client.XReadGroup(
+		ctx,
+		&redis.XReadGroupArgs{
+			Group:    "click-workers",
+			Consumer: consumerName,
+			Streams:  []string{"click-events", ">"},
+			Count:    10,
+			Block:    2 * time.Second,
+		},
+	).Result()
+
+	if err != nil {
+		if errors.Is(err, redis.Nil) {
+			return nil, nil //normal timeout when no messages arrive
+		}
+		return nil, err
+	}
+
+	if len(result) == 0 {
+		return nil, nil
+	}
+
+	return result[0].Messages, nil
+}
+
+
+func (r *RedisCache) AckClick(messageID string) error{
+	return r.client.XAck(
+		context.Background(),
+		"click-events",
+		"click-workers",
+		messageID,
 	).Err()
 }

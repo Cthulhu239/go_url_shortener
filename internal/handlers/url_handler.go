@@ -12,6 +12,7 @@ import (
 	"github.com/Cthulhu239/go_url_shortener/internal/repository"
 	"github.com/Cthulhu239/go_url_shortener/internal/service"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
 type URLService struct {
@@ -85,8 +86,8 @@ func RedirectURL(r *URLService) gin.HandlerFunc {
 			return
 		}
 		r.queue.Publish(queue.ClickEvent{
-				ShortURL: url,
-			})
+			ShortURL: url,
+		})
 
 		longURL, err := r.cache.GetCache(url)
 
@@ -178,20 +179,44 @@ func (s *URLService) SyncClicks(ctx context.Context) error {
 
 func (s *URLService) StartClickWorker(ctx context.Context) {
 	for {
-		select {
-		case event := <-s.queue.Events():
+		messages, err := s.cache.ConsumeClicks(ctx, "idk")
+		if err != nil {
+			log.Println("CLICK CONSUMER ERROR", err)
+			continue
+		}
 
-			err := s.repo.IncreaseVisit(event.ShortURL)
+		for _, message := range messages {
+
+			err := s.ProcessClick(message)
+
 			if err != nil {
-				log.Println("CLICK PROCESSING ERROR:", err)
+				log.Println("ERROR WHILE PROCESSING CLICK: ", err)
 				continue
 			}
 
-			log.Println("PROCESSED CLICK:", event.ShortURL)
+			err = s.cache.AckClick(message.ID)
+            if err != nil{
+				log.Println("ACK ERROR: ",err)
+				continue
+			}
 
-		case <-ctx.Done():
-			log.Println("CLICK WORKER STOPPED")
-			return
+			log.Printf("SYNCED CLICKS")
 		}
 	}
+}
+
+func (s *URLService) ProcessClick(message redis.XMessage) error {
+	shortURL := message.Values["short_url"].(string)
+
+	count, err := s.cache.GetDel(context.Background(), shortURL)
+
+	if err != nil {
+		return nil
+	}
+
+	if count == 0 {
+		return nil
+	}
+
+	return s.repo.IncreaseVisitBy(shortURL, count)
 }

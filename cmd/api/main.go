@@ -32,7 +32,11 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	go service.StartClickWorker(ctx)
+	if err := redisCache.CreateConsumerGroup(); err != nil {
+    log.Fatal("failed to create consumer group:", err)
+}
+
+    go service.StartClickWorker(ctx)
 
 	//go service.StartClickSyncWorker(context.Background())
 
