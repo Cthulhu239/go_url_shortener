@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"log"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -105,5 +106,14 @@ func (r *URLRepository) IncreaseVisitBy(short_url string,count int64) error{
 		return err
 	}
 	return nil
+}
+
+func (r *URLRepository) RecordClickEvent(tx *sql.Tx,eventID string) error{
+	_, err := tx.Exec(`
+        INSERT INTO processed_click_events (event_id)
+        VALUES ($1)
+    `, eventID)
+
+	return err
 }
 
