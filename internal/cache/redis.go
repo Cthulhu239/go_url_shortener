@@ -173,3 +173,7 @@ func (r *RedisCache) AckClick(messageID string) error{
 		messageID,
 	).Err()
 }
+
+func (r *RedisCache) RestoreClicks(shortURL string,count int64) error{
+   return r.client.IncrBy(context.Background(),"clicks:"+shortURL,count).Err()
+}

@@ -34,7 +34,7 @@ func (r *URLRepository) InsertURL(originalURL string) (int, error) {
 	).Scan(&id)
 
 	if err != nil {
-		log.Println("INSERTION ERROR",err)
+		log.Println("INSERTION ERROR", err)
 		return -1, err
 	}
 
@@ -81,39 +81,73 @@ func (r *URLRepository) GetLongURLByShortURL(short_url string) (string, error) {
 	return url, nil
 }
 
-
-func (r *URLRepository) IncreaseVisit(short_url string) error{
+func (r *URLRepository) IncreaseVisit(short_url string) error {
 	query := `UPDATE urls
 	          SET visited = visited + 1
 			  WHERE shortened_url = ($1)
-			  RETURNING visited`	  
-    _,err := r.db.Exec(context.Background(),query,short_url)
-	
-	if err != nil{
+			  RETURNING visited`
+	_, err := r.db.Exec(context.Background(), query, short_url)
+
+	if err != nil {
 		return err
 	}
 	return nil
 }
 
-func (r *URLRepository) IncreaseVisitBy(short_url string,count int64) error{
+func (r *URLRepository) IncreaseVisitBy(tx *sql.Tx, short_url string, count int64) error {
 	query := `UPDATE urls
 	          SET visited = visited + ($1)
 			  WHERE shortened_url = ($2)
-			  RETURNING visited`	  
-    _,err := r.db.Exec(context.Background(),query,count,short_url)
-	
-	if err != nil{
-		return err
-	}
-	return nil
-}
-
-func (r *URLRepository) RecordClickEvent(tx *sql.Tx,eventID string) error{
-	_, err := tx.Exec(`
-        INSERT INTO processed_click_events (event_id)
-        VALUES ($1)
-    `, eventID)
+			  RETURNING visited`
+	_, err := tx.Exec(query, count, short_url)
 
 	return err
 }
 
+func (r *URLRepository) RecordClickEvent(tx *sql.Tx, eventID string) (bool, error) {
+	result, err := tx.Exec(`
+    INSERT INTO processed_click_events (event_id)
+    VALUES ($1)
+    ON CONFLICT (event_id) DO NOTHING
+    `, eventID)
+
+	if err != nil {
+		return false, err
+	}
+
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+
+	return rows == 1, nil
+}
+
+func (r *URLRepository) ProcessClickEvent(
+	eventID string,
+	shortURL string,
+	count int64,
+) error {
+
+	tx, err := r.db.Begin()
+	defer tx.Rollback()
+	if err != nil {
+		return err
+	}
+
+	inserted, err := r.RecordClickEvent(tx, eventID)
+	if err != nil {
+		return err
+	}
+
+	if !inserted {
+		return tx.Commit()
+	}
+
+	err = r.IncreaseVisitBy(tx, shortURL, count)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}

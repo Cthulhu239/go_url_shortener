@@ -211,12 +211,34 @@ func (s *URLService) ProcessClick(message redis.XMessage) error {
 	count, err := s.cache.GetDel(context.Background(), shortURL)
 
 	if err != nil {
+		log.Println("REDIS ERROR:",err)
 		return nil
 	}
 
 	if count == 0 {
-		return nil
+		err := s.cache.AckClick(message.ID)
+		if err != nil{
+			log.Println("ACK ERROR",err)
+			return err
+		}
 	}
 
-	return s.repo.IncreaseVisitBy(shortURL, count)
+	err = s.repo.ProcessClickEvent(message.ID, shortURL, count)
+	if err != nil{
+		log.Println("DATABASE ERROR: ",err)
+		restoreErr := s.cache.RestoreClicks(shortURL,count)
+		if restoreErr != nil{
+			log.Println("REDIS FAILED TO RESTORE CLICKS: ",restoreErr)
+		}
+		return err
+	}
+
+	err = s.cache.AckClick(message.ID)
+	if err != nil{
+		log.Println("ACK ERROR: ",err)
+		return err
+	}
+
+	log.Printf("SYNCED %d CLICKS FOR %s\n", count, shortURL)
+	return nil
 }
