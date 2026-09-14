@@ -2,9 +2,9 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"log"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -94,18 +94,18 @@ func (r *URLRepository) IncreaseVisit(short_url string) error {
 	return nil
 }
 
-func (r *URLRepository) IncreaseVisitBy(tx *sql.Tx, short_url string, count int64) error {
+func (r *URLRepository) IncreaseVisitBy(tx pgx.Tx, short_url string, count int64) error {
 	query := `UPDATE urls
 	          SET visited = visited + ($1)
 			  WHERE shortened_url = ($2)
 			  RETURNING visited`
-	_, err := tx.Exec(query, count, short_url)
+	_, err := tx.Exec(context.Background(), query, count, short_url)
 
 	return err
 }
 
-func (r *URLRepository) RecordClickEvent(tx *sql.Tx, eventID string) (bool, error) {
-	result, err := tx.Exec(`
+func (r *URLRepository) RecordClickEvent(tx pgx.Tx, eventID string) (bool, error) {
+	result, err := tx.Exec(context.Background(), `
     INSERT INTO processed_click_events (event_id)
     VALUES ($1)
     ON CONFLICT (event_id) DO NOTHING
@@ -115,12 +115,7 @@ func (r *URLRepository) RecordClickEvent(tx *sql.Tx, eventID string) (bool, erro
 		return false, err
 	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-
-	return rows == 1, nil
+	return result.RowsAffected() == 1, nil
 }
 
 func (r *URLRepository) ProcessClickEvent(
@@ -128,9 +123,9 @@ func (r *URLRepository) ProcessClickEvent(
 	shortURL string,
 	count int64,
 ) error {
-
-	tx, err := r.db.Begin()
-	defer tx.Rollback()
+    ctx := context.Background()
+	tx, err := r.db.Begin(ctx)
+	defer tx.Rollback(ctx)
 	if err != nil {
 		return err
 	}
@@ -139,15 +134,15 @@ func (r *URLRepository) ProcessClickEvent(
 	if err != nil {
 		return err
 	}
-
+    log.Println("EVENT ADDED TO DB")
 	if !inserted {
-		return tx.Commit()
+		return tx.Commit(ctx)
 	}
 
 	err = r.IncreaseVisitBy(tx, shortURL, count)
 	if err != nil {
 		return err
 	}
-
-	return tx.Commit()
+    log.Println("VISITS SYNCED FOR:",shortURL)
+	return tx.Commit(ctx)
 }

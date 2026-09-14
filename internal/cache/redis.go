@@ -166,6 +166,7 @@ func (r *RedisCache) ConsumeClicks(ctx context.Context, consumerName string) ([]
 
 
 func (r *RedisCache) AckClick(messageID string) error{
+	log.Println("ACK CHECK FOR: ",messageID)
 	return r.client.XAck(
 		context.Background(),
 		"click-events",

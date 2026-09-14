@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
-
 	"github.com/Cthulhu239/go_url_shortener/internal/cache"
 	"github.com/Cthulhu239/go_url_shortener/internal/queue"
 	"github.com/Cthulhu239/go_url_shortener/internal/repository"
@@ -133,49 +131,49 @@ func TestHandler() gin.HandlerFunc {
 	}
 }
 
-func (s *URLService) SyncClicks(ctx context.Context) error {
-	var cursor uint64
+// func (s *URLService) SyncClicks(ctx context.Context) error {
+// 	var cursor uint64
 
-	for {
-		keys, nextCursor, err := s.cache.ScanClickKeys(ctx, cursor)
-		if err != nil {
-			return err
-		}
+// 	for {
+// 		keys, nextCursor, err := s.cache.ScanClickKeys(ctx, cursor)
+// 		if err != nil {
+// 			return err
+// 		}
 
-		fmt.Println("CLICK KEYS:", keys)
+// 		fmt.Println("CLICK KEYS:", keys)
 
-		for _, key := range keys {
-			vis, err := s.cache.GetDel(ctx, key)
-			if err != nil {
-				return err
-			}
+// 		for _, key := range keys {
+// 			vis, err := s.cache.GetDel(ctx, key)
+// 			if err != nil {
+// 				return err
+// 			}
 
-			fmt.Println("GETDEL:", key, vis)
+// 			fmt.Println("GETDEL:", key, vis)
 
-			if vis == 0 {
-				continue
-			}
+// 			if vis == 0 {
+// 				continue
+// 			}
 
-			shortURL := strings.TrimPrefix(key, "clicks:")
+// 			shortURL := strings.TrimPrefix(key, "clicks:")
 
-			err = s.repo.IncreaseVisitBy(shortURL, vis)
-			if err != nil {
-				log.Println(err)
-				return err
-			}
+// 			err = s.repo.IncreaseVisitBy(shortURL, vis)
+// 			if err != nil {
+// 				log.Println(err)
+// 				return err
+// 			}
 
-			fmt.Println("UPDATED DB:", shortURL, vis)
-		}
+// 			fmt.Println("UPDATED DB:", shortURL, vis)
+// 		}
 
-		cursor = nextCursor
+// 		cursor = nextCursor
 
-		if cursor == 0 {
-			break
-		}
-	}
+// 		if cursor == 0 {
+// 			break
+// 		}
+// 	}
 
-	return nil
-}
+// 	return nil
+// }
 
 func (s *URLService) StartClickWorker(ctx context.Context) {
 	for {
@@ -184,6 +182,7 @@ func (s *URLService) StartClickWorker(ctx context.Context) {
 			log.Println("CLICK CONSUMER ERROR", err)
 			continue
 		}
+		log.Println("PROCESSING CLICK...", messages)
 
 		for _, message := range messages {
 
@@ -193,14 +192,7 @@ func (s *URLService) StartClickWorker(ctx context.Context) {
 				log.Println("ERROR WHILE PROCESSING CLICK: ", err)
 				continue
 			}
-
-			err = s.cache.AckClick(message.ID)
-            if err != nil{
-				log.Println("ACK ERROR: ",err)
-				continue
-			}
-
-			log.Printf("SYNCED CLICKS")
+			//log.Printf("SYNCED CLICKS")
 		}
 	}
 }
@@ -211,31 +203,31 @@ func (s *URLService) ProcessClick(message redis.XMessage) error {
 	count, err := s.cache.GetDel(context.Background(), shortURL)
 
 	if err != nil {
-		log.Println("REDIS ERROR:",err)
+		log.Println("REDIS ERROR:", err)
 		return nil
 	}
 
 	if count == 0 {
 		err := s.cache.AckClick(message.ID)
-		if err != nil{
-			log.Println("ACK ERROR",err)
+		if err != nil {
+			log.Println("ACK ERROR", err)
 			return err
 		}
 	}
 
 	err = s.repo.ProcessClickEvent(message.ID, shortURL, count)
-	if err != nil{
-		log.Println("DATABASE ERROR: ",err)
-		restoreErr := s.cache.RestoreClicks(shortURL,count)
-		if restoreErr != nil{
-			log.Println("REDIS FAILED TO RESTORE CLICKS: ",restoreErr)
+	if err != nil {
+		log.Println("DATABASE ERROR: ", err)
+		restoreErr := s.cache.RestoreClicks(shortURL, count)
+		if restoreErr != nil {
+			log.Println("REDIS FAILED TO RESTORE CLICKS: ", restoreErr)
 		}
 		return err
 	}
 
 	err = s.cache.AckClick(message.ID)
-	if err != nil{
-		log.Println("ACK ERROR: ",err)
+	if err != nil {
+		log.Println("ACK ERROR: ", err)
 		return err
 	}
 
