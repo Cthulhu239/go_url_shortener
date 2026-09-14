@@ -177,7 +177,22 @@ func TestHandler() gin.HandlerFunc {
 
 func (s *URLService) StartClickWorker(ctx context.Context) {
 	for {
-		messages, err := s.cache.ConsumeClicks(ctx, "idk")
+
+		messages, err := s.cache.ClaimPendingClicks(ctx, "idk")
+        if err != nil {
+            log.Println("ERROR CLAIMING PENDING CLICKS:", err)
+        }
+
+        for _, message := range messages {
+            err := s.ProcessClick(message)
+            if err != nil {
+                log.Println("ERROR PROCESSING PENDING CLICK:", err)
+                continue
+            }
+        }
+
+
+		messages, err = s.cache.ConsumeClicks(ctx, "idk")
 		if err != nil {
 			log.Println("CLICK CONSUMER ERROR", err)
 			continue
@@ -233,4 +248,37 @@ func (s *URLService) ProcessClick(message redis.XMessage) error {
 
 	log.Printf("SYNCED %d CLICKS FOR %s\n", count, shortURL)
 	return nil
+}
+
+
+func RateLimitMiddleWare(s *URLService) gin.HandlerFunc{
+	return func(c *gin.Context){
+
+      ip := c.ClientIP()
+
+	  log.Println("RATE LIMIT IP:",ip)
+
+	  count,err := s.cache.IncrementRateLimit(c.Request.Context(),ip)
+
+	  if err != nil{
+		c.JSON(500,gin.H{
+			"error":"rate limiter unavailable",
+		})
+		c.Abort()
+		return
+	  }
+
+	  log.Println("RATE LIMIT COUNT:", count)
+
+	  if count > 100{
+		c.JSON(http.StatusTooManyRequests,gin.H{
+			"error":"rate limiter exceeded",
+		})
+		c.Abort()
+		return
+	  }
+
+	  c.Next()
+
+	}
 }

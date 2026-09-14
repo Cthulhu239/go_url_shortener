@@ -43,7 +43,7 @@ func main() {
 	defer db.Close()
 
 	r := gin.Default()
-	r.POST("api/shorten", handlers.ShortenUrl(service))
+	r.POST("api/shorten", handlers.RateLimitMiddleWare(service),handlers.ShortenUrl(service))
 	r.GET("api/:short_url", handlers.RedirectURL(service))
 	r.GET("api/test", handlers.TestHandler())
 

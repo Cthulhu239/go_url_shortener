@@ -178,3 +178,52 @@ func (r *RedisCache) AckClick(messageID string) error{
 func (r *RedisCache) RestoreClicks(shortURL string,count int64) error{
    return r.client.IncrBy(context.Background(),"clicks:"+shortURL,count).Err()
 }
+
+func (r *RedisCache) ClaimPendingClicks(
+    ctx context.Context,
+    consumerName string,
+) ([]redis.XMessage, error) {
+
+    messages, _, err := r.client.XAutoClaim(
+        ctx,
+        &redis.XAutoClaimArgs{
+            Stream:   "click-events",
+            Group:    "click-workers",
+            Consumer: consumerName,
+            MinIdle:  1 * time.Minute,
+            Start:    "0-0",
+            Count:    10,
+        },
+    ).Result()
+
+    if err != nil {
+        return nil, err
+    }
+
+    return messages, nil
+}
+
+
+func (r *RedisCache) IncrementRateLimit(ctx context.Context,ip string) (int64,error){
+	key := "rate:" + ip
+
+
+	 script := redis.NewScript(`
+        local count = redis.call("INCR", KEYS[1])
+
+        if count == 1 then
+            redis.call("EXPIRE", KEYS[1], 60)
+        end
+
+        return count
+    `)
+
+	result,err :=script.Run(ctx,r.client,[]string{key}).Int64()
+
+	if err != nil{
+		return 0,err
+	}
+
+	return result,err
+
+}
