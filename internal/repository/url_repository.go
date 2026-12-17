@@ -125,10 +125,10 @@ func (r *URLRepository) ProcessClickEvent(
 ) error {
     ctx := context.Background()
 	tx, err := r.db.Begin(ctx)
-	defer tx.Rollback(ctx)
-	if err != nil {
-		return err
-	}
+    if err != nil {
+    return err
+    }
+    defer tx.Rollback(ctx)
 
 	inserted, err := r.RecordClickEvent(tx, eventID)
 	if err != nil {

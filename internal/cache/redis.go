@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -16,9 +18,15 @@ type RedisCache struct {
 }
 
 func NewCache() *RedisCache {
+	godotenv.Load()
+	addr := os.Getenv("REDIS_ADDR")
+
+	if addr == ""{
+		addr = "127.0.0.1:6379"
+	}
 	//establishes a redis client to interact with the redis server
 	client := redis.NewClient(&redis.Options{
-		Addr: "127.0.0.1:6379",
+		Addr: addr,
 	})
 
 	return &RedisCache{
@@ -49,14 +57,14 @@ func (r *RedisCache) GetCache(shortURL string) (string, error) {
 		short_url,
 	).Result()
 
-	count,err1 := r.UpdateVisit(shortURL)
+	count, err1 := r.UpdateVisit(shortURL)
 
 	if err1 != nil {
 		log.Println("FAILED TO INCREMENT CLICKS", err1)
-	}else if count == 1{
+	} else if count == 1 {
 		err := r.PublishClick(shortURL)
-		if err != nil{
-			log.Println("FAILED TO PUBLISH CLICK EVENT",err)
+		if err != nil {
+			log.Println("FAILED TO PUBLISH CLICK EVENT", err)
 		}
 	}
 
@@ -94,21 +102,21 @@ func (r *RedisCache) ScanClickKeys(ctx context.Context, cursor uint64) ([]string
 }
 
 func (r *RedisCache) GetDel(ctx context.Context, shortURL string) (int64, error) {
-	value,err := r.client.GetDel(
+	value, err := r.client.GetDel(
 		ctx,
-		"clicks:" + shortURL,
+		"clicks:"+shortURL,
 	).Result()
 
-	if err == redis.Nil{
-		return 0,nil
+	if err == redis.Nil {
+		return 0, nil
 	}
 
-	count,err := strconv.ParseInt(value,10,64)
-	if err != nil{
-		return 0,err
+	count, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, err
 	}
 
-	return count,nil
+	return count, nil
 }
 
 func (r *RedisCache) PublishClick(shortURL string) error {
@@ -164,9 +172,8 @@ func (r *RedisCache) ConsumeClicks(ctx context.Context, consumerName string) ([]
 	return result[0].Messages, nil
 }
 
-
-func (r *RedisCache) AckClick(messageID string) error{
-	log.Println("ACK CHECK FOR: ",messageID)
+func (r *RedisCache) AckClick(messageID string) error {
+	log.Println("ACK CHECK FOR: ", messageID)
 	return r.client.XAck(
 		context.Background(),
 		"click-events",
@@ -175,40 +182,38 @@ func (r *RedisCache) AckClick(messageID string) error{
 	).Err()
 }
 
-func (r *RedisCache) RestoreClicks(shortURL string,count int64) error{
-   return r.client.IncrBy(context.Background(),"clicks:"+shortURL,count).Err()
+func (r *RedisCache) RestoreClicks(shortURL string, count int64) error {
+	return r.client.IncrBy(context.Background(), "clicks:"+shortURL, count).Err()
 }
 
 func (r *RedisCache) ClaimPendingClicks(
-    ctx context.Context,
-    consumerName string,
+	ctx context.Context,
+	consumerName string,
 ) ([]redis.XMessage, error) {
 
-    messages, _, err := r.client.XAutoClaim(
-        ctx,
-        &redis.XAutoClaimArgs{
-            Stream:   "click-events",
-            Group:    "click-workers",
-            Consumer: consumerName,
-            MinIdle:  1 * time.Minute,
-            Start:    "0-0",
-            Count:    10,
-        },
-    ).Result()
+	messages, _, err := r.client.XAutoClaim(
+		ctx,
+		&redis.XAutoClaimArgs{
+			Stream:   "click-events",
+			Group:    "click-workers",
+			Consumer: consumerName,
+			MinIdle:  1 * time.Minute,
+			Start:    "0-0",
+			Count:    10,
+		},
+	).Result()
 
-    if err != nil {
-        return nil, err
-    }
+	if err != nil {
+		return nil, err
+	}
 
-    return messages, nil
+	return messages, nil
 }
 
-
-func (r *RedisCache) IncrementRateLimit(ctx context.Context,ip string) (int64,error){
+func (r *RedisCache) IncrementRateLimit(ctx context.Context, ip string) (int64, error) {
 	key := "rate:" + ip
 
-
-	 script := redis.NewScript(`
+	script := redis.NewScript(`
         local count = redis.call("INCR", KEYS[1])
 
         if count == 1 then
@@ -218,12 +223,12 @@ func (r *RedisCache) IncrementRateLimit(ctx context.Context,ip string) (int64,er
         return count
     `)
 
-	result,err :=script.Run(ctx,r.client,[]string{key}).Int64()
+	result, err := script.Run(ctx, r.client, []string{key}).Int64()
 
-	if err != nil{
-		return 0,err
+	if err != nil {
+		return 0, err
 	}
 
-	return result,err
+	return result, err
 
 }

@@ -43,6 +43,9 @@ func main() {
 	defer db.Close()
 
 	r := gin.Default()
+	if err := r.SetTrustedProxies([]string{"0.0.0.0/0"}); err != nil {
+    log.Fatal(err)
+    }
 	r.POST("api/shorten", handlers.RateLimitMiddleWare(service),handlers.ShortenUrl(service))
 	r.GET("api/:short_url", handlers.RedirectURL(service))
 	r.GET("api/test", handlers.TestHandler())

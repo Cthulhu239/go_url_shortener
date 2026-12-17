@@ -34,10 +34,10 @@ func NewPostgres() (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 50
-	config.MinConns = 10
+	config.MaxConns = 10
+	config.MinConns = 2
 
-	pool, err := pgxpool.New(context.Background(), connString)
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
 	if err != nil {
 		return nil, err
 	}
